@@ -1,0 +1,18 @@
+# ot2_patrick, simulated. No Opentrons robot behind this node.
+#
+# This file is what gives the node its identity and its port. Without it the node
+# falls back to the OT2NodeConfig defaults, node_name 'ot2_node' and node_url
+# http://127.0.0.1:2000/, and the workcell manager never finds it: it is looking for
+# 'ot2_patrick' on 2103 per settings.simulation.yaml. 127.0.0.1 is also wrong on its
+# own, since it is not reachable from outside the container even on host networking.
+#
+# NODE_SIMULATION in docker/compose.simulation.yaml is an env var and outranks the
+# simulation key here, so the two have to agree. Same for any NODE_OT2_* env var.
+node_name: ot2_patrick
+node_url: http://localhost:2103/
+simulation: true
+
+# ot2_ip is deliberately unset. simulation: true routes every protocol through the
+# OT2_Driver's simulation path and no HTTP request leaves the container, so there is
+# no address to get wrong. The real robot's address lives in nodes/ot2_patrick/
+# and must not appear here.

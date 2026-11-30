@@ -95,8 +95,14 @@ event_db_url: mongodb://madsci:madsci@localhost:27117
 data_db_url: mongodb://madsci:madsci@localhost:27117
 experiment_db_url: mongodb://madsci:madsci@localhost:27117
 workcell_mongo_url: mongodb://madsci:madsci@localhost:27117
-workcell_redis_host: localhost
-workcell_redis_port: 6479
+# Unprefixed on purpose. cache_host/cache_port declare an explicit validation_alias
+# (cache_* or redis_*), which replaces the manager's workcell_ prefix rather than
+# stacking with it. workcell_redis_port was therefore read by nothing: the manager
+# kept the 6379 default, hung before binding 9010, and would have found the real
+# lab's valkey on that port had the lab been up. workcell_mongo_url above only works
+# because WORKCELL_MONGO_URL is itself one of document_db_url's declared choices.
+redis_host: localhost
+redis_port: 6479
 
 # --- Location ---
 location_server_url: http://localhost:9006/

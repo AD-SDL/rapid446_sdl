@@ -8,7 +8,7 @@ authors = [
     {name = "Casey Stone", email = "cstone@anl.gov"},
 ]
 dependencies = ["madsci-common~=0.8.0", "madsci-client~=0.8.0"]
-requires-python = ">=3.9.1"
+requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "MIT"}
 

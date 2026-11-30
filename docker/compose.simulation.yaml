@@ -12,7 +12,16 @@ x-sim-service: &sim-service
     # point at the simulation infra below, never at whatever sits on the default ports.
     - DOCUMENT_DB_URL=mongodb://madsci:madsci@localhost:27117/
     - RESOURCE_DB_URL=postgresql://madsci:madsci@localhost:5634/resources_sim
-    - WORKCELL_REDIS_PORT=6479
+    # NOT prefixed, and that is deliberate. These three fields declare an explicit
+    # validation_alias, which in pydantic-settings REPLACES the env_prefix instead of
+    # stacking with it, so the WORKCELL_ form is silently ignored. WORKCELL_REDIS_PORT
+    # was the bug: the workcell manager kept the 6379 default and hung on startup
+    # before binding 9010. Worse, the real lab's valkey publishes 6379
+    # (docker/compose.infra.yaml), so with the lab up this sandbox would have attached
+    # to the live cache. Check an alias before adding a key here:
+    #   WorkcellManagerSettings.model_fields["cache_port"].validation_alias
+    - REDIS_HOST=localhost
+    - REDIS_PORT=6479
   network_mode: host
   volumes:
     - ..:/home/madsci/rapid446_sdl:Z
@@ -146,7 +155,73 @@ services:
       - RESOURCE_SERVER_URL=http://localhost:9004/
       - LOCATION_SERVER_URL=http://localhost:9006/
       - EVENT_SERVER_URL=http://localhost:9001/
-      - NODE_SIMULATION=true
+      - NODE_SIMULATION=True
+    volumes:
+      - ../nodes_sim:/home/madsci/nodes_sim:Z
+      - ../.madsci_sim:/home/madsci/.madsci:Z
+    depends_on:
+      - sim_resource_manager
+      - sim_location_manager
+    restart: unless-stopped
+
+  # Cannot use *sim-service: that anchor mounts settings.simulation.yaml over
+  # settings.yaml and runs the madsci image. A node needs its own image and takes its
+  # config from MADSCI_SETTINGS_DIR instead, which must name a directory that exists
+  # under ../nodes_sim and contains node.settings.yaml. If it does not, the node
+  # silently keeps its built-in defaults, 'ot2_node' on 127.0.0.1:2000, and the
+  # workcell manager reports ot2_spongebob unreachable.
+  sim_ot2_spongebob:
+    container_name: rapid446sim_ot2_spongebob
+    image: ghcr.io/ad-sdl/ot2_module:latest
+    network_mode: host
+    environment:
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - MADSCI_SETTINGS_DIR=/home/madsci/nodes_sim/ot2_spongebob
+      - RESOURCE_SERVER_URL=http://localhost:9004/
+      - LOCATION_SERVER_URL=http://localhost:9006/
+      - EVENT_SERVER_URL=http://localhost:9001/
+      - NODE_SIMULATION=True
+    volumes:
+      - ../nodes_sim:/home/madsci/nodes_sim:Z
+      - ../.madsci_sim:/home/madsci/.madsci:Z
+    depends_on:
+      - sim_resource_manager
+      - sim_location_manager
+    restart: unless-stopped
+
+  sim_ot2_patrick:
+    container_name: rapid446sim_ot2_patrick
+    image: ghcr.io/ad-sdl/ot2_module:latest
+    network_mode: host
+    environment:
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - MADSCI_SETTINGS_DIR=/home/madsci/nodes_sim/ot2_patrick
+      - RESOURCE_SERVER_URL=http://localhost:9004/
+      - LOCATION_SERVER_URL=http://localhost:9006/
+      - EVENT_SERVER_URL=http://localhost:9001/
+      - NODE_SIMULATION=True
+    volumes:
+      - ../nodes_sim:/home/madsci/nodes_sim:Z
+      - ../.madsci_sim:/home/madsci/.madsci:Z
+    depends_on:
+      - sim_resource_manager
+      - sim_location_manager
+    restart: unless-stopped
+
+  sim_otflex_sandy:
+    container_name: rapid446sim_otflex_sandy
+    image: ghcr.io/ad-sdl/ot2_module:latest
+    network_mode: host
+    environment:
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - MADSCI_SETTINGS_DIR=/home/madsci/nodes_sim/otflex_sandy
+      - RESOURCE_SERVER_URL=http://localhost:9004/
+      - LOCATION_SERVER_URL=http://localhost:9006/
+      - EVENT_SERVER_URL=http://localhost:9001/
+      - NODE_SIMULATION=True
     volumes:
       - ../nodes_sim:/home/madsci/nodes_sim:Z
       - ../.madsci_sim:/home/madsci/.madsci:Z

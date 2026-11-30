@@ -21,18 +21,25 @@ on their own host and just referenced by URL from `settings.yaml`.
 ```
 rapid446_sdl/
 ├── compose.yaml             # top-level — includes the three docker/ files
+├── compose.simulation.yaml  # top-level — the simulated stack (see below)
 ├── settings.yaml            # SHARED lab defaults  (tracked)
+├── settings.simulation.yaml # lab defaults for simulation (localhost URLs)
 ├── .env                     # SHARED secrets       (gitignored)
 ├── nodes/
 │   └── <node_name>/
 │       ├── node.settings.yaml   # per-node defaults (tracked)
 │       └── node.env             # per-node overrides/secrets (gitignored)
+├── nodes_sim/
+│   └── <node_name>/
+│       └── node.settings.yaml   # per-node defaults for simulated nodes
 ├── docker/
 │   ├── compose.infra.yaml       # FerretDB / Valkey / Postgres x2
 │   ├── compose.managers.yaml    # 7 managers
-│   └── grimm_nodes.compose.yaml # 7 node services on grimm
+│   ├── grimm_nodes.compose.yaml # 7 node services on grimm
+│   └── compose.simulation.yaml  # simulated managers + nodes
 └── .madsci/                 # runtime state (gitignored) — DBs, registry,
                              # datapoints, backups
+                             # (.madsci_sim/ for the simulated stack)
 ```
 
 ---
@@ -138,6 +145,64 @@ YAML key is still the unprefixed field name (`node_name`, `node_id`,
 get committed. If you find yourself adding the *same* override every time you
 recreate the file, that's a hint it should move into `node.settings.yaml`
 instead.
+
+---
+
+## Running the simulated stack
+
+A parallel stack runs the lab with no hardware behind it — useful for developing
+experiment applications and workflows off the lab host.
+
+```bash
+docker compose -f compose.simulation.yaml up -d     # bring up the sim lab
+docker compose -f compose.simulation.yaml ps
+docker compose -f compose.simulation.yaml logs -f sim_ot2_spongebob
+```
+
+It is deliberately separate from the real stack at every layer: its own compose
+file, its own project name (`rapid446_simulation`), `settings.simulation.yaml`
+instead of `settings.yaml`, per-node config under `nodes_sim/` instead of
+`nodes/`, and runtime state in `.madsci_sim/`. Simulated nodes listen on the
+21xx port range (ot2_spongebob on 2102) so they never collide with the real
+ones.
+
+### Simulated nodes use the ordinary images
+
+A simulated node runs the same image as the real one and switches behaviour with
+`NODE_SIMULATION`. There is no separate simulation build. The OT-2 node executes
+protocols through `opentrons.simulate`, and `opentrons` is a plain dependency of
+`ot2_module`, present in every tag.
+
+This was not always true. `opentrons` used to be an optional `[simulation]` extra
+carried only by `-sim` image tags, which meant a normal `docker compose build`
+produced an image simulation stacks could not run — with no error until the first
+`run_protocol`. That split is gone and the `-sim` tags are no longer published.
+
+To test local module changes in the simulation stack, build the image and then
+recreate the node:
+
+```bash
+cd /path/to/ot2_module
+docker build -t ghcr.io/ad-sdl/ot2_module:latest .
+
+cd /path/to/rapid446_sdl
+docker compose -f compose.simulation.yaml up -d --force-recreate sim_ot2_spongebob
+```
+
+`docker restart` is **not** enough. A container is bound to an image ID at
+creation, so it will restart on the old image however many times you rebuild.
+Confirm you are on the new build by comparing the two SHAs:
+
+```bash
+docker inspect rapid446sim_ot2_spongebob --format '{{.Image}}'
+docker images --no-trunc --format '{{.ID}}' ghcr.io/ad-sdl/ot2_module:latest
+```
+
+### `NODE_SIMULATION` outranks the YAML
+
+`NODE_SIMULATION` in the compose file is an environment variable, so it beats
+the `simulation:` key in `nodes_sim/<node>/node.settings.yaml`. The two have to
+agree, or the node will not do what the YAML appears to say.
 
 ---
 
