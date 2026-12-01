@@ -38,6 +38,9 @@ x-sim-service: &sim-service
 
 services:
   # ---------------- infra ----------------
+  # Everything here listens on 127.0.0.1 only. The databases use the default madsci
+  # password, so they must not be reachable from the network. The containers on host
+  # networking share the host's loopback, so the managers and nodes still reach them.
   sim_postgres:
     container_name: rapid446sim_postgres
     image: postgres:17
@@ -46,7 +49,7 @@ services:
       - POSTGRES_PASSWORD=madsci
       - POSTGRES_DB=resources_sim
     ports:
-      - "5634:5432"
+      - "127.0.0.1:5634:5432"
     restart: unless-stopped
 
   sim_documentdb:
@@ -57,17 +60,18 @@ services:
       - POSTGRES_PASSWORD=madsci
       - POSTGRES_DB=postgres
     ports:
-      - "5633:5432"
+      - "127.0.0.1:5633:5432"
     restart: unless-stopped
 
   sim_ferretdb:
     container_name: rapid446sim_ferretdb
     image: ghcr.io/ferretdb/ferretdb:2
     environment:
-      - FERRETDB_POSTGRESQL_URL=postgres://madsci:madsci@localhost:5633/postgres
+      # 127.0.0.1, not localhost: sim_documentdb publishes on IPv4 loopback only.
+      - FERRETDB_POSTGRESQL_URL=postgres://madsci:madsci@127.0.0.1:5633/postgres
       # 27017 belongs to whatever MADSci stack is already on this machine.
-      - FERRETDB_LISTEN_ADDR=:27117
-      - FERRETDB_DEBUG_ADDR=:8188
+      - FERRETDB_LISTEN_ADDR=127.0.0.1:27117
+      - FERRETDB_DEBUG_ADDR=127.0.0.1:8188
     network_mode: host
     depends_on:
       - sim_documentdb
@@ -76,7 +80,7 @@ services:
   sim_valkey:
     container_name: rapid446sim_valkey
     image: valkey/valkey:8
-    command: valkey-server --port 6479
+    command: valkey-server --port 6479 --bind 127.0.0.1
     network_mode: host
     restart: unless-stopped
 
@@ -151,7 +155,7 @@ services:
   #
   # Until then those nodes can be run from source against this stack:
   #   RESOURCE_SERVER_URL=http://localhost:9004 LOCATION_SERVER_URL=http://localhost:9006 \
-  #   NODE_NAME=inheco_iris_2.1 NODE_URL=http://0.0.0.0:2111 \
+  #   NODE_NAME=inheco_iris_2.1 NODE_URL=http://localhost:2111/ \
   #   python -m inheco_incubator_rest_node
 
   sim_pf400_piper:

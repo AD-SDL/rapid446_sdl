@@ -3,8 +3,9 @@
 # This file is what gives the node its identity and its port. Without it the node
 # falls back to the OT2NodeConfig defaults, node_name 'ot2_node' and node_url
 # http://127.0.0.1:2000/, and the workcell manager never finds it: it is looking for
-# 'otflex_sandy' on 2104 per settings.simulation.yaml. 127.0.0.1 is also wrong on its
-# own, since it is not reachable from outside the container even on host networking.
+# 'otflex_sandy' on 2104 per settings.simulation.yaml. Keep localhost and never use
+# 0.0.0.0. With host networking the container shares the host's loopback, so the
+# managers on this machine reach the node and nothing on the network does.
 # 
 # NOTE: Right now the OT-Flex MADSci node still uses the OT2NodeConfig as a default. 
 #

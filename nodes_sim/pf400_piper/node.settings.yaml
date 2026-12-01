@@ -1,4 +1,6 @@
 # PF400 in simulation. No telnet connection is opened and no command reaches an arm.
 node_name: pf400_piper
-node_url: http://0.0.0.0:2101
+# localhost, never 0.0.0.0. With host networking that is the host's loopback, so
+# the managers on this machine reach the node and nothing on the network does.
+node_url: http://localhost:2101/
 simulation: true
