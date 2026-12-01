@@ -3,7 +3,8 @@
 # on the machine.
 
 x-sim-service: &sim-service
-  image: ghcr.io/ad-sdl/madsci:latest
+  # Pinned. The registry tag latest follows MADSci main and moves on every publish.
+  image: ghcr.io/ad-sdl/madsci:v0.8.1
   environment:
     - USER_ID=${USER_ID:-1000}
     - GROUP_ID=${GROUP_ID:-1000}
@@ -89,7 +90,7 @@ services:
   sim_lab_manager:
     <<: *sim-service
     container_name: rapid446sim_lab_manager
-    image: ghcr.io/ad-sdl/madsci_dashboard:latest
+    image: ghcr.io/ad-sdl/madsci_dashboard:v0.8.1
     command: python -m madsci.squid.lab_server
     depends_on: [sim_event_manager]
 
@@ -128,9 +129,18 @@ services:
       - sim_experiment_manager
 
   # ---------------- nodes ----------------
-  # Only pf400_module ships a Dockerfile and a real simulation mode today, so it is the
-  # only node here. The rest are listed in settings.simulation.yaml and the workcell
-  # manager will report them unreachable until they are added.
+  # pf400_module and ot2_module have a simulation mode, so pf400_piper and the three
+  # liquid handlers run here. The rest are listed in settings.simulation.yaml and the
+  # workcell manager will report them unreachable until they are added.
+  #
+  # IMAGES. The node images are local builds tagged sim-local, never latest. The
+  # publish workflows of both modules are disabled, so the registry images are old
+  # builds of main with no simulation mode. The live compose uses these image names
+  # with no tag, which means latest, so a simulation build tagged latest on the lab
+  # host would replace the live image the next time a real node is recreated. Build:
+  #   docker build -t ghcr.io/ad-sdl/ot2_module:sim-local /path/to/ot2_module
+  #   docker build -t ghcr.io/ad-sdl/pf400_module:sim-local /path/to/pf400_module
+  # OT2_SIM_IMAGE and PF400_SIM_IMAGE override the defaults below.
   #
   # To add one: it needs a Dockerfile, and it needs either its own simulation flag or an
   # accepted startup failure. A node without a device still publishes its resource
@@ -146,7 +156,7 @@ services:
 
   sim_pf400_piper:
     container_name: rapid446sim_pf400_piper
-    image: ghcr.io/ad-sdl/pf400_module:latest
+    image: ${PF400_SIM_IMAGE:-ghcr.io/ad-sdl/pf400_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -172,7 +182,7 @@ services:
   # workcell manager reports ot2_spongebob unreachable.
   sim_ot2_spongebob:
     container_name: rapid446sim_ot2_spongebob
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -192,7 +202,7 @@ services:
 
   sim_ot2_patrick:
     container_name: rapid446sim_ot2_patrick
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -217,7 +227,7 @@ services:
   # attaches to anything.
   sim_otflex_sandy:
     container_name: rapid446sim_otflex_sandy
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
     command: python ot2_module/src/otflex_rest_node.py --definition definitions/otflex_template.node.yaml
     network_mode: host
     environment:
