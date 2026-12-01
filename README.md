@@ -164,7 +164,33 @@ file, its own project name (`rapid446_simulation`), `settings.simulation.yaml`
 instead of `settings.yaml`, per-node config under `nodes_sim/` instead of
 `nodes/`, and runtime state in `.madsci_sim/`. Simulated nodes listen on the
 21xx port range (ot2_spongebob on 2102) so they never collide with the real
-ones.
+ones. Every sim database name ends in `_sim`, and the databases, the cache and
+the nodes listen on loopback (127.0.0.1) only.
+
+### Start from a clean state
+
+Before the first run, and whenever you want fresh sim data, remove the old sim
+containers together with their volumes:
+
+```bash
+docker compose -f compose.simulation.yaml down -v
+```
+
+The database containers keep their data in anonymous volumes. Stopped
+containers left over from an earlier sim run are reused by the next `up` and
+come back with their old databases, so a run you meant to be fresh can start
+from stale resources and locations. `down -v` removes the containers and
+volumes of the `rapid446_simulation` project only.
+
+### macOS with Rancher Desktop: do not run from `/tmp`
+
+Keep the checkout under your home folder. On macOS `/tmp` is a symlink to
+`/private/tmp`, and the Rancher Desktop VM does not see the `/tmp` path. Every
+bind mount from a checkout under `/tmp` (the settings files, `nodes_sim/` and
+`.madsci_sim/`) then comes up as an empty directory, and nothing reports an
+error. The managers start on MADSci's built-in defaults instead of
+`settings.simulation.yaml`, and those defaults use the real lab's manager
+ports, 8000 to 8006, and several of its database names.
 
 ### Simulated nodes use local builds tagged `sim-local`
 
