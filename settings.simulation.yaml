@@ -107,6 +107,11 @@ redis_port: 6479
 # --- Location ---
 location_server_url: http://localhost:9006/
 location_manager_name: RAPID 446 Location Manager (Simulation)
+# Left unset, this is madsci_locations, the same name the live location manager
+# uses. Only the FerretDB port would then keep the two apart. With its own name, a
+# sim manager that is pointed at the wrong document database by mistake writes
+# into a separate, obviously simulated database instead of the live locations.
+location_database_name: locations_sim
 
 # The transfer graph is built from these, NOT from locations having representations.
 # transfer_planner._build_transfer_graph returns an empty graph immediately when
