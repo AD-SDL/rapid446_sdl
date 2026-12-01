@@ -210,9 +210,15 @@ services:
       - sim_location_manager
     restart: unless-stopped
 
+  # The ot2_module image starts the OT-2 node by default. otflex_sandy is a Flex, so it
+  # needs the same command as the live otflex_sandy in grimm_nodes.compose.yaml.
+  # Without it the node runs the OT-2 class, publishes OT-2 deck nests, and the PF400
+  # training in locations.yaml for otflex_sandy.deck_nest_A4 and deck_nest_B4 never
+  # attaches to anything.
   sim_otflex_sandy:
     container_name: rapid446sim_otflex_sandy
     image: ghcr.io/ad-sdl/ot2_module:latest
+    command: python ot2_module/src/otflex_rest_node.py --definition definitions/otflex_template.node.yaml
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
