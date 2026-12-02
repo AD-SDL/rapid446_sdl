@@ -3,7 +3,8 @@
 # on the machine.
 
 x-sim-service: &sim-service
-  image: ghcr.io/ad-sdl/madsci:latest
+  # Pinned. The registry tag latest follows MADSci main and moves on every publish.
+  image: ghcr.io/ad-sdl/madsci:v0.8.1
   environment:
     - USER_ID=${USER_ID:-1000}
     - GROUP_ID=${GROUP_ID:-1000}
@@ -37,6 +38,9 @@ x-sim-service: &sim-service
 
 services:
   # ---------------- infra ----------------
+  # Everything here listens on 127.0.0.1 only. The databases use the default madsci
+  # password, so they must not be reachable from the network. The containers on host
+  # networking share the host's loopback, so the managers and nodes still reach them.
   sim_postgres:
     container_name: rapid446sim_postgres
     image: postgres:17
@@ -45,7 +49,7 @@ services:
       - POSTGRES_PASSWORD=madsci
       - POSTGRES_DB=resources_sim
     ports:
-      - "5634:5432"
+      - "127.0.0.1:5634:5432"
     restart: unless-stopped
 
   sim_documentdb:
@@ -56,17 +60,18 @@ services:
       - POSTGRES_PASSWORD=madsci
       - POSTGRES_DB=postgres
     ports:
-      - "5633:5432"
+      - "127.0.0.1:5633:5432"
     restart: unless-stopped
 
   sim_ferretdb:
     container_name: rapid446sim_ferretdb
     image: ghcr.io/ferretdb/ferretdb:2
     environment:
-      - FERRETDB_POSTGRESQL_URL=postgres://madsci:madsci@localhost:5633/postgres
+      # 127.0.0.1, not localhost: sim_documentdb publishes on IPv4 loopback only.
+      - FERRETDB_POSTGRESQL_URL=postgres://madsci:madsci@127.0.0.1:5633/postgres
       # 27017 belongs to whatever MADSci stack is already on this machine.
-      - FERRETDB_LISTEN_ADDR=:27117
-      - FERRETDB_DEBUG_ADDR=:8188
+      - FERRETDB_LISTEN_ADDR=127.0.0.1:27117
+      - FERRETDB_DEBUG_ADDR=127.0.0.1:8188
     network_mode: host
     depends_on:
       - sim_documentdb
@@ -75,7 +80,7 @@ services:
   sim_valkey:
     container_name: rapid446sim_valkey
     image: valkey/valkey:8
-    command: valkey-server --port 6479
+    command: valkey-server --port 6479 --bind 127.0.0.1
     network_mode: host
     restart: unless-stopped
 
@@ -89,7 +94,7 @@ services:
   sim_lab_manager:
     <<: *sim-service
     container_name: rapid446sim_lab_manager
-    image: ghcr.io/ad-sdl/madsci_dashboard:latest
+    image: ghcr.io/ad-sdl/madsci_dashboard:v0.8.1
     command: python -m madsci.squid.lab_server
     depends_on: [sim_event_manager]
 
@@ -128,9 +133,18 @@ services:
       - sim_experiment_manager
 
   # ---------------- nodes ----------------
-  # Only pf400_module ships a Dockerfile and a real simulation mode today, so it is the
-  # only node here. The rest are listed in settings.simulation.yaml and the workcell
-  # manager will report them unreachable until they are added.
+  # pf400_module and ot2_module have a simulation mode, so pf400_piper and the three
+  # liquid handlers run here. The rest are listed in settings.simulation.yaml and the
+  # workcell manager will report them unreachable until they are added.
+  #
+  # IMAGES. The node images are local builds tagged sim-local, never latest. The
+  # publish workflows of both modules are disabled, so the registry images are old
+  # builds of main with no simulation mode. The live compose uses these image names
+  # with no tag, which means latest, so a simulation build tagged latest on the lab
+  # host would replace the live image the next time a real node is recreated. Build:
+  #   docker build -t ghcr.io/ad-sdl/ot2_module:sim-local /path/to/ot2_module
+  #   docker build -t ghcr.io/ad-sdl/pf400_module:sim-local /path/to/pf400_module
+  # OT2_SIM_IMAGE and PF400_SIM_IMAGE override the defaults below.
   #
   # To add one: it needs a Dockerfile, and it needs either its own simulation flag or an
   # accepted startup failure. A node without a device still publishes its resource
@@ -141,12 +155,12 @@ services:
   #
   # Until then those nodes can be run from source against this stack:
   #   RESOURCE_SERVER_URL=http://localhost:9004 LOCATION_SERVER_URL=http://localhost:9006 \
-  #   NODE_NAME=inheco_iris_2.1 NODE_URL=http://0.0.0.0:2111 \
+  #   NODE_NAME=inheco_iris_2.1 NODE_URL=http://localhost:2111/ \
   #   python -m inheco_incubator_rest_node
 
   sim_pf400_piper:
     container_name: rapid446sim_pf400_piper
-    image: ghcr.io/ad-sdl/pf400_module:latest
+    image: ${PF400_SIM_IMAGE:-ghcr.io/ad-sdl/pf400_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -172,7 +186,7 @@ services:
   # workcell manager reports ot2_spongebob unreachable.
   sim_ot2_spongebob:
     container_name: rapid446sim_ot2_spongebob
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -192,7 +206,7 @@ services:
 
   sim_ot2_patrick:
     container_name: rapid446sim_ot2_patrick
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -210,9 +224,15 @@ services:
       - sim_location_manager
     restart: unless-stopped
 
+  # The ot2_module image starts the OT-2 node by default. otflex_sandy is a Flex, so it
+  # needs the same command as the live otflex_sandy in grimm_nodes.compose.yaml.
+  # Without it the node runs the OT-2 class, publishes OT-2 deck nests, and the PF400
+  # training in locations.yaml for otflex_sandy.deck_nest_A4 and deck_nest_B4 never
+  # attaches to anything.
   sim_otflex_sandy:
     container_name: rapid446sim_otflex_sandy
-    image: ghcr.io/ad-sdl/ot2_module:latest
+    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
+    command: python ot2_module/src/otflex_rest_node.py --definition definitions/otflex_template.node.yaml
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}

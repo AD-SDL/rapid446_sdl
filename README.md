@@ -164,26 +164,74 @@ file, its own project name (`rapid446_simulation`), `settings.simulation.yaml`
 instead of `settings.yaml`, per-node config under `nodes_sim/` instead of
 `nodes/`, and runtime state in `.madsci_sim/`. Simulated nodes listen on the
 21xx port range (ot2_spongebob on 2102) so they never collide with the real
-ones.
+ones. Every sim database name ends in `_sim`, and the databases, the cache and
+the nodes listen on loopback (127.0.0.1) only.
 
-### Simulated nodes use the ordinary images
+### Start from a clean state
 
-A simulated node runs the same image as the real one and switches behaviour with
-`NODE_SIMULATION`. There is no separate simulation build. The OT-2 node executes
-protocols through `opentrons.simulate`, and `opentrons` is a plain dependency of
-`ot2_module`, present in every tag.
+Before the first run, and whenever you want fresh sim data, remove the old sim
+containers together with their volumes:
 
-This was not always true. `opentrons` used to be an optional `[simulation]` extra
-carried only by `-sim` image tags, which meant a normal `docker compose build`
-produced an image simulation stacks could not run — with no error until the first
-`run_protocol`. That split is gone and the `-sim` tags are no longer published.
+```bash
+docker compose -f compose.simulation.yaml down -v
+```
 
-To test local module changes in the simulation stack, build the image and then
-recreate the node:
+The database containers keep their data in anonymous volumes. Stopped
+containers left over from an earlier sim run are reused by the next `up` and
+come back with their old databases, so a run you meant to be fresh can start
+from stale resources and locations. `down -v` removes the containers and
+volumes of the `rapid446_simulation` project only.
+
+### macOS with Rancher Desktop: do not run from `/tmp`
+
+Keep the checkout under your home folder. On macOS `/tmp` is a symlink to
+`/private/tmp`, and the Rancher Desktop VM does not see the `/tmp` path. Every
+bind mount from a checkout under `/tmp` (the settings files, `nodes_sim/` and
+`.madsci_sim/`) then comes up as an empty directory, and nothing reports an
+error. The managers start on MADSci's built-in defaults instead of
+`settings.simulation.yaml`, and those defaults use the real lab's manager
+ports, 8000 to 8006, and several of its database names.
+
+### Simulated nodes use local builds tagged `sim-local`
+
+A simulated node runs the same code as the real one and switches behaviour with
+`NODE_SIMULATION`. The OT-2 node executes protocols through `opentrons.simulate`,
+and on the ot2_module simulation branch `opentrons` is a plain dependency, so any
+image built from that branch can simulate. It used to be an optional
+`[simulation]` extra, which meant a normal build produced an image that could not
+simulate, with no error until the first `run_protocol`.
+
+The node images are **local builds**, not registry images. The publish workflows
+of ot2_module and pf400_module are disabled, so the images on ghcr.io are old
+builds of main with no simulation mode. Build each module from its simulation
+branch and tag it `sim-local`, which is what `docker/compose.simulation.yaml`
+expects:
+
+```bash
+cd /path/to/ot2_module      # simulation branch checked out
+docker build -t ghcr.io/ad-sdl/ot2_module:sim-local .
+
+cd /path/to/pf400_module    # simulation branch checked out
+docker build -t ghcr.io/ad-sdl/pf400_module:sim-local .
+```
+
+**Never tag a simulation build `:latest`.** The live
+`docker/grimm_nodes.compose.yaml` names `ghcr.io/ad-sdl/ot2_module` and
+`ghcr.io/ad-sdl/pf400_module` with no tag, which means `:latest`. A simulation
+build tagged that way on the lab host would replace the image the real OT-2s and
+PF400 run the next time their containers are recreated.
+
+To run a different image, set `OT2_SIM_IMAGE` or `PF400_SIM_IMAGE`. The managers
+are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
+`ghcr.io/ad-sdl/madsci_dashboard:v0.8.1`), because the registry's `:latest`
+follows MADSci main and changes on every publish.
+
+To test local module changes in the simulation stack, rebuild the image with the
+same tag and then recreate the node:
 
 ```bash
 cd /path/to/ot2_module
-docker build -t ghcr.io/ad-sdl/ot2_module:latest .
+docker build -t ghcr.io/ad-sdl/ot2_module:sim-local .
 
 cd /path/to/rapid446_sdl
 docker compose -f compose.simulation.yaml up -d --force-recreate sim_ot2_spongebob
@@ -195,7 +243,7 @@ Confirm you are on the new build by comparing the two SHAs:
 
 ```bash
 docker inspect rapid446sim_ot2_spongebob --format '{{.Image}}'
-docker images --no-trunc --format '{{.ID}}' ghcr.io/ad-sdl/ot2_module:latest
+docker images --no-trunc --format '{{.ID}}' ghcr.io/ad-sdl/ot2_module:sim-local
 ```
 
 ### `NODE_SIMULATION` outranks the YAML
