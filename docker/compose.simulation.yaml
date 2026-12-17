@@ -36,6 +36,18 @@ x-sim-service: &sim-service
   working_dir: /home/madsci/rapid446_sdl
   restart: unless-stopped
 
+# Node images are built from the module checkouts beside this repo, the same folders the
+# live grimm_nodes.compose.yaml builds from. Another layout sets OT2_MODULE_PATH and
+# PF400_MODULE_PATH in docker/.env (README "Simulated nodes are built from your module
+# checkouts"). Paths are relative to this folder.
+x-ot2-sim-build: &ot2-sim-build
+  context: ${OT2_MODULE_PATH:-../../ot2_module}
+  dockerfile: Dockerfile
+
+x-pf400-sim-build: &pf400-sim-build
+  context: ${PF400_MODULE_PATH:-../../pf400_module}
+  dockerfile: Dockerfile
+
 services:
   # ---------------- infra ----------------
   # Everything here listens on 127.0.0.1 only. The databases use the default madsci
@@ -141,10 +153,10 @@ services:
   # publish workflows of both modules are disabled, so the registry images are old
   # builds of main with no simulation mode. The live compose uses these image names
   # with no tag, which means latest, so a simulation build tagged latest on the lab
-  # host would replace the live image the next time a real node is recreated. Build:
-  #   docker build -t ghcr.io/ad-sdl/ot2_module:sim-local /path/to/ot2_module
-  #   docker build -t ghcr.io/ad-sdl/pf400_module:sim-local /path/to/pf400_module
-  # OT2_SIM_IMAGE and PF400_SIM_IMAGE override the defaults below.
+  # host would replace the live image the next time a real node is recreated. Each node
+  # below builds its image from its module checkout and tags it sim-local. The image name
+  # is fixed, not a variable, so a build can never take a live name:
+  #   docker compose -f compose.simulation.yaml up -d --build
   #
   # To add one: it needs a Dockerfile, and it needs either its own simulation flag or an
   # accepted startup failure. A node without a device still publishes its resource
@@ -160,7 +172,8 @@ services:
 
   sim_pf400_piper:
     container_name: rapid446sim_pf400_piper
-    image: ${PF400_SIM_IMAGE:-ghcr.io/ad-sdl/pf400_module:sim-local}
+    image: ghcr.io/ad-sdl/pf400_module:sim-local
+    build: *pf400-sim-build
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -186,7 +199,8 @@ services:
   # workcell manager reports ot2_spongebob unreachable.
   sim_ot2_spongebob:
     container_name: rapid446sim_ot2_spongebob
-    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
+    image: ghcr.io/ad-sdl/ot2_module:sim-local
+    build: *ot2-sim-build
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -206,7 +220,8 @@ services:
 
   sim_ot2_patrick:
     container_name: rapid446sim_ot2_patrick
-    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
+    image: ghcr.io/ad-sdl/ot2_module:sim-local
+    build: *ot2-sim-build
     network_mode: host
     environment:
       - USER_ID=${USER_ID:-1000}
@@ -231,7 +246,8 @@ services:
   # attaches to anything.
   sim_otflex_sandy:
     container_name: rapid446sim_otflex_sandy
-    image: ${OT2_SIM_IMAGE:-ghcr.io/ad-sdl/ot2_module:sim-local}
+    image: ghcr.io/ad-sdl/ot2_module:sim-local
+    build: *ot2-sim-build
     command: python ot2_module/src/otflex_rest_node.py --definition definitions/otflex_template.node.yaml
     network_mode: host
     environment:
