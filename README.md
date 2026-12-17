@@ -21,18 +21,25 @@ on their own host and just referenced by URL from `settings.yaml`.
 ```
 rapid446_sdl/
 ├── compose.yaml             # top-level — includes the three docker/ files
+├── compose.simulation.yaml  # top-level — the simulated stack (see below)
 ├── settings.yaml            # SHARED lab defaults  (tracked)
+├── settings.simulation.yaml # lab defaults for simulation (localhost URLs)
 ├── .env                     # SHARED secrets       (gitignored)
 ├── nodes/
 │   └── <node_name>/
 │       ├── node.settings.yaml   # per-node defaults (tracked)
 │       └── node.env             # per-node overrides/secrets (gitignored)
+├── nodes_sim/
+│   └── <node_name>/
+│       └── node.settings.yaml   # per-node defaults for simulated nodes
 ├── docker/
 │   ├── compose.infra.yaml       # FerretDB / Valkey / Postgres x2
 │   ├── compose.managers.yaml    # 7 managers
-│   └── grimm_nodes.compose.yaml # 7 node services on grimm
+│   ├── grimm_nodes.compose.yaml # 7 node services on grimm
+│   └── compose.simulation.yaml  # simulated managers + nodes
 └── .madsci/                 # runtime state (gitignored) — DBs, registry,
                              # datapoints, backups
+                             # (.madsci_sim/ for the simulated stack)
 ```
 
 ---
@@ -138,6 +145,121 @@ YAML key is still the unprefixed field name (`node_name`, `node_id`,
 get committed. If you find yourself adding the *same* override every time you
 recreate the file, that's a hint it should move into `node.settings.yaml`
 instead.
+
+---
+
+## Running the simulated stack
+
+A parallel stack runs the lab with no hardware behind it — useful for developing
+experiment applications and workflows off the lab host.
+
+```bash
+docker compose -f compose.simulation.yaml up -d --build   # build the node images, bring up the sim lab
+docker compose -f compose.simulation.yaml ps
+docker compose -f compose.simulation.yaml logs -f sim_ot2_spongebob
+```
+
+It is deliberately separate from the real stack at every layer: its own compose
+file, its own project name (`rapid446_simulation`), `settings.simulation.yaml`
+instead of `settings.yaml`, per-node config under `nodes_sim/` instead of
+`nodes/`, and runtime state in `.madsci_sim/`. Simulated nodes listen on the
+21xx port range (ot2_spongebob on 2102) so they never collide with the real
+ones. Every sim database name ends in `_sim`, and the databases, the cache and
+the nodes listen on loopback (127.0.0.1) only.
+
+### Start from a clean state
+
+Before the first run, and whenever you want fresh sim data, remove the old sim
+containers together with their volumes:
+
+```bash
+docker compose -f compose.simulation.yaml down -v
+```
+
+The database containers keep their data in anonymous volumes. Stopped
+containers left over from an earlier sim run are reused by the next `up` and
+come back with their old databases, so a run you meant to be fresh can start
+from stale resources and locations. `down -v` removes the containers and
+volumes of the `rapid446_simulation` project only.
+
+### macOS with Rancher Desktop: do not run from `/tmp`
+
+Keep the checkout under your home folder. On macOS `/tmp` is a symlink to
+`/private/tmp`, and the Rancher Desktop VM does not see the `/tmp` path. Every
+bind mount from a checkout under `/tmp` (the settings files, `nodes_sim/` and
+`.madsci_sim/`) then comes up as an empty directory, and nothing reports an
+error. The managers start on MADSci's built-in defaults instead of
+`settings.simulation.yaml`, and those defaults use the real lab's manager
+ports, 8000 to 8006, and several of its database names.
+
+### Simulated nodes are built from your module checkouts
+
+A simulated node runs the same code as the real one and switches behaviour with
+`NODE_SIMULATION`. The OT-2 node executes protocols through `opentrons.simulate`,
+and `opentrons` is a plain dependency of ot2_module, so any image built from it
+can simulate.
+
+The node images are **local builds tagged `sim-local`**, not registry images. The
+publish workflows of ot2_module and pf400_module are disabled, so the images on
+ghcr.io are old builds of main with no simulation mode. `docker/compose.simulation.yaml`
+builds them from the module checkouts beside this repo, the same folders the live
+`docker/grimm_nodes.compose.yaml` builds from:
+
+```
+<parent folder>/
+  rapid446_sdl/
+  ot2_module/      main (simulation mode since ot2_module #64)
+  pf400_module/    add_simulation_to_446_dev (RAPID-446's plate attributes, until they reach main)
+```
+
+```bash
+docker compose -f compose.simulation.yaml up -d --build
+```
+
+If your checkouts live somewhere else, set their paths in `docker/.env`, which is
+gitignored. Paths are relative to `docker/`:
+
+```bash
+OT2_MODULE_PATH=../../../modules/ot2_module
+PF400_MODULE_PATH=../../../modules/pf400_module
+```
+
+Use `docker/.env` rather than the root `.env`. The root `.env` is passed into the
+live managers and nodes (`env_file: ../.env`), and Compose reads it for this stack
+only when you start it from the repo root as shown above. When it does, its values
+win over `docker/.env`.
+
+The build takes whatever is checked out in those folders, uncommitted edits
+included, so check out the branches above first. On the lab host these are the
+checkouts the live nodes build from, so switching a branch there for the
+simulation also changes what the next live build produces.
+
+**Never tag a simulation build `:latest`.** The live
+`docker/grimm_nodes.compose.yaml` names `ghcr.io/ad-sdl/ot2_module` and
+`ghcr.io/ad-sdl/pf400_module` with no tag, which means `:latest`. A simulation
+build tagged that way on the lab host would replace the image the real OT-2s and
+PF400 run the next time their containers are recreated. The simulation compose
+file fixes the image name at `:sim-local`, so `--build` cannot do that.
+
+The managers are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
+`ghcr.io/ad-sdl/madsci_dashboard:v0.8.1`), because the registry's `:latest`
+follows MADSci main and changes on every publish.
+
+To test module changes, rebuild the image and recreate the node in one step:
+
+```bash
+docker compose -f compose.simulation.yaml up -d --build sim_ot2_spongebob
+```
+
+`--build` rebuilds the image from the checkout and recreates the container when
+its image changed. `docker restart` is **not** enough: a container stays bound to
+the image it was created from, however many times you rebuild.
+
+### `NODE_SIMULATION` outranks the YAML
+
+`NODE_SIMULATION` in the compose file is an environment variable, so it beats
+the `simulation:` key in `nodes_sim/<node>/node.settings.yaml`. The two have to
+agree, or the node will not do what the YAML appears to say.
 
 ---
 

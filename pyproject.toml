@@ -8,7 +8,7 @@ authors = [
     {name = "Casey Stone", email = "cstone@anl.gov"},
 ]
 dependencies = ["madsci-common~=0.8.0", "madsci-client~=0.8.0"]
-requires-python = ">=3.9.1"
+requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "MIT"}
 
@@ -19,6 +19,12 @@ build-backend = "pdm.backend"
 
 [tool.pdm]
 distribution = true
+
+# MADSci 0.8.1 breaks with pydantic 2.14 and later: every model with an
+# exclude_unset_by_default serializer, OwnershipInfo among them, fails to
+# serialize. MADSci's own lock pins 2.13.5. Drop this once MADSci ships the fix.
+[tool.pdm.resolution.overrides]
+pydantic = ">=2.10,<2.14"
 
 [dependency-groups]
 dev = [
