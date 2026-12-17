@@ -154,7 +154,7 @@ A parallel stack runs the lab with no hardware behind it — useful for developi
 experiment applications and workflows off the lab host.
 
 ```bash
-docker compose -f compose.simulation.yaml up -d     # bring up the sim lab
+docker compose -f compose.simulation.yaml up -d --build   # build the node images, bring up the sim lab
 docker compose -f compose.simulation.yaml ps
 docker compose -f compose.simulation.yaml logs -f sim_ot2_spongebob
 ```
@@ -192,59 +192,68 @@ error. The managers start on MADSci's built-in defaults instead of
 `settings.simulation.yaml`, and those defaults use the real lab's manager
 ports, 8000 to 8006, and several of its database names.
 
-### Simulated nodes use local builds tagged `sim-local`
+### Simulated nodes are built from your module checkouts
 
 A simulated node runs the same code as the real one and switches behaviour with
 `NODE_SIMULATION`. The OT-2 node executes protocols through `opentrons.simulate`,
-and on the ot2_module simulation branch `opentrons` is a plain dependency, so any
-image built from that branch can simulate. It used to be an optional
-`[simulation]` extra, which meant a normal build produced an image that could not
-simulate, with no error until the first `run_protocol`.
+and `opentrons` is a plain dependency of ot2_module, so any image built from it
+can simulate.
 
-The node images are **local builds**, not registry images. The publish workflows
-of ot2_module and pf400_module are disabled, so the images on ghcr.io are old
-builds of main with no simulation mode. Build each module from its simulation
-branch and tag it `sim-local`, which is what `docker/compose.simulation.yaml`
-expects:
+The node images are **local builds tagged `sim-local`**, not registry images. The
+publish workflows of ot2_module and pf400_module are disabled, so the images on
+ghcr.io are old builds of main with no simulation mode. `docker/compose.simulation.yaml`
+builds them from the module checkouts beside this repo, the same folders the live
+`docker/grimm_nodes.compose.yaml` builds from:
+
+```
+<parent folder>/
+  rapid446_sdl/
+  ot2_module/      main (simulation mode since ot2_module #64)
+  pf400_module/    add_simulation_to_446_dev (RAPID-446's plate attributes, until they reach main)
+```
 
 ```bash
-cd /path/to/ot2_module      # simulation branch checked out
-docker build -t ghcr.io/ad-sdl/ot2_module:sim-local .
-
-cd /path/to/pf400_module    # simulation branch checked out
-docker build -t ghcr.io/ad-sdl/pf400_module:sim-local .
+docker compose -f compose.simulation.yaml up -d --build
 ```
+
+If your checkouts live somewhere else, set their paths in `docker/.env`, which is
+gitignored. Paths are relative to `docker/`:
+
+```bash
+OT2_MODULE_PATH=../../../modules/ot2_module
+PF400_MODULE_PATH=../../../modules/pf400_module
+```
+
+Use `docker/.env` rather than the root `.env`. The root `.env` is passed into the
+live managers and nodes (`env_file: ../.env`), and Compose reads it for this stack
+only when you start it from the repo root as shown above. When it does, its values
+win over `docker/.env`.
+
+The build takes whatever is checked out in those folders, uncommitted edits
+included, so check out the branches above first. On the lab host these are the
+checkouts the live nodes build from, so switching a branch there for the
+simulation also changes what the next live build produces.
 
 **Never tag a simulation build `:latest`.** The live
 `docker/grimm_nodes.compose.yaml` names `ghcr.io/ad-sdl/ot2_module` and
 `ghcr.io/ad-sdl/pf400_module` with no tag, which means `:latest`. A simulation
 build tagged that way on the lab host would replace the image the real OT-2s and
-PF400 run the next time their containers are recreated.
+PF400 run the next time their containers are recreated. The simulation compose
+file fixes the image name at `:sim-local`, so `--build` cannot do that.
 
-To run a different image, set `OT2_SIM_IMAGE` or `PF400_SIM_IMAGE`. The managers
-are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
+The managers are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
 `ghcr.io/ad-sdl/madsci_dashboard:v0.8.1`), because the registry's `:latest`
 follows MADSci main and changes on every publish.
 
-To test local module changes in the simulation stack, rebuild the image with the
-same tag and then recreate the node:
+To test module changes, rebuild the image and recreate the node in one step:
 
 ```bash
-cd /path/to/ot2_module
-docker build -t ghcr.io/ad-sdl/ot2_module:sim-local .
-
-cd /path/to/rapid446_sdl
-docker compose -f compose.simulation.yaml up -d --force-recreate sim_ot2_spongebob
+docker compose -f compose.simulation.yaml up -d --build sim_ot2_spongebob
 ```
 
-`docker restart` is **not** enough. A container is bound to an image ID at
-creation, so it will restart on the old image however many times you rebuild.
-Confirm you are on the new build by comparing the two SHAs:
-
-```bash
-docker inspect rapid446sim_ot2_spongebob --format '{{.Image}}'
-docker images --no-trunc --format '{{.ID}}' ghcr.io/ad-sdl/ot2_module:sim-local
-```
+`--build` rebuilds the image from the checkout and recreates the container when
+its image changed. `docker restart` is **not** enough: a container stays bound to
+the image it was created from, however many times you rebuild.
 
 ### `NODE_SIMULATION` outranks the YAML
 
