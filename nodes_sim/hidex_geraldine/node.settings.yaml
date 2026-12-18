@@ -1,0 +1,30 @@
+# hidex_geraldine, simulated. No Hidex Sense behind this node.
+#
+# This file is what gives the node its identity and its port. Without it the node
+# falls back to the HidexNodeConfig defaults, node_name 'HidexNode' and node_url
+# http://127.0.0.1:2000/, and the workcell manager never finds it: it is looking for
+# 'hidex_geraldine' on 2109 per settings.simulation.yaml. Keep localhost and never
+# use 0.0.0.0. With host networking the container shares the host's loopback, so the
+# managers on this machine reach the node and nothing on the network does.
+#
+# NODE_SIMULATION in docker/compose.simulation.yaml is an env var and outranks the
+# simulation key here, so the two have to agree.
+node_name: hidex_geraldine
+node_url: http://localhost:2109/
+simulation: true
+
+# The real Hidex is Windows-only: the node reaches it through a .NET assembly over a
+# named pipe on the instrument PC. simulation: true means that assembly is never
+# loaded at all, which is what lets this node run in a Linux container. The real
+# instrument's address is a local pipe on suestorm and appears nowhere here.
+
+# Where the synthetic result workbooks are written, inside the container. They are
+# returned as the action's file result and uploaded to the data manager, so nothing
+# depends on this path surviving a restart. It is deliberately not under the mounted
+# .madsci directory, which belongs to MADSci rather than to this node's output.
+output_path: /home/madsci/hidex_sim_results
+
+# How long run_assay reports Busy. The real instrument takes minutes for most assay
+# templates; a short value here keeps a workflow dry run quick. Raise it to rehearse
+# scheduling against something closer to real timing.
+simulated_assay_seconds: 5.0

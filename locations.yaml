@@ -288,13 +288,32 @@ locations:
     description: "Exchange and rotation deck for the RAPID-446 Workcell, wide orientation."
     representations:
       pf400_piper:
-    resource_template_name: nest_resource_template
+        location: [793,17.002,58.032,-84.642,115.316,887.4]
+        plate_rotation: "wide"
+        approach": [
+          [965.851,0.082,175.244,-176.552,70.498,498.99],
+          [965.639,32.99,127.591,-101.544,115.258,874.76],
+          [965.639,24.013,76.586,-96.739,90.052,873.216],
+          [965.639,17.002,58.032,-84.644,129.93,887.404]]
+        approach_height_offset: 150
+        gripper_config: "standard"
+        gripper_height_offset: 0
+    resource_template_name: pf400_deck_location_template
 
   - location_name: exchange_narrow
     description: "Exchange and rotation deck for the RAPID-446 Workcell, narrow orientation."
     representations:
       pf400_piper:
-    resource_template_name: nest_resource_template
+        location: [793,67.883,276.055,-263.387,73.282,983.702]
+        plate_rotation: "narrow"
+        approach: [
+          [965.851,0.082,175.244,-176.552,70.498,498.99],
+          [965.163,0.667,179.249,-185.034,73.306,784.035],
+          [965.164,83.116,182.761,-194.301,73.306,981.983],
+          [965.164,85.52,257.146,-262.058,73.306,981.983]]
+        approach_height_offset: 150
+        gripper_config: "standard"
+    resource_template_name: pf400_deck_location_template
 
   - location_name: rack1_row1_nest1
     description: "rack 1, row1, nest 1 pf400 accessible location"
@@ -403,3 +422,12 @@ locations:
     representations:
       pf400_piper:
     resource_template_name: nest_resource_template
+
+  - location_name: TEST_LOCATION
+    description: "TEST LOCATION FOR PF400 COORDINATES"
+    representations:
+      pf400_piper:
+        location: [868.713,-8.417,227.564,-311.050,81.618,499.220]
+        approach: [938.091,30.175,200.954,-323.036,81.647,499.220]
+        plate_rotation: "narrow"
+    resource_template_name: pf400_deck_location_template

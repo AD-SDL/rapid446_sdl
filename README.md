@@ -199,40 +199,35 @@ A simulated node runs the same code as the real one and switches behaviour with
 and `opentrons` is a plain dependency of ot2_module, so any image built from it
 can simulate.
 
-The node images are **local builds tagged `sim-local`**, not registry images. The
-publish workflows of ot2_module and pf400_module are disabled, so the images on
-ghcr.io are old builds of main with no simulation mode. `docker/compose.simulation.yaml`
-builds them from the module checkouts beside this repo, the same folders the live
-`docker/grimm_nodes.compose.yaml` builds from:
+`hidex_geraldine` is a different case. The real node reaches Hidex Sense through
+a .NET assembly over a named pipe on a Windows host, so no Linux container can
+ever run it against hardware. Simulation mode never loads that assembly, which is
+the only reason the node runs here at all; its image installs without the
+`[hardware]` extra that carries `pythonnet`. `run_assay` returns a synthetic
+workbook whose first cell reads `SIMULATED DATA - NOT A MEASUREMENT`.
 
-```
-<parent folder>/
-  rapid446_sdl/
-  ot2_module/      main (simulation mode since ot2_module #64)
-  pf400_module/    add_simulation_to_446_dev (RAPID-446's plate attributes, until they reach main)
-```
-
-```bash
-docker compose -f compose.simulation.yaml up -d --build
-```
-
-If your checkouts live somewhere else, set their paths in `docker/.env`, which is
-gitignored. Paths are relative to `docker/`:
+The node images are **local builds**, not registry images. The publish workflows
+of ot2_module and pf400_module are disabled, so the images on ghcr.io are old
+builds of main with no simulation mode. Build each module from its simulation
+branch and tag it `sim-local`, which is what `docker/compose.simulation.yaml`
+expects:
 
 ```bash
-OT2_MODULE_PATH=../../../modules/ot2_module
-PF400_MODULE_PATH=../../../modules/pf400_module
+cd /path/to/ot2_module      # simulation branch checked out
+docker build -t ghcr.io/ad-sdl/ot2_module:sim-local .
+
+cd /path/to/pf400_module    # simulation branch checked out
+docker build -t ghcr.io/ad-sdl/pf400_module:sim-local .
+
+cd /path/to/hidex_module    # feature/simulation-mode checked out
+docker build -t ghcr.io/ad-sdl/hidex_module:sim-local .
 ```
 
-Use `docker/.env` rather than the root `.env`. The root `.env` is passed into the
-live managers and nodes (`env_file: ../.env`), and Compose reads it for this stack
-only when you start it from the repo root as shown above. When it does, its values
-win over `docker/.env`.
-
-The build takes whatever is checked out in those folders, uncommitted edits
-included, so check out the branches above first. On the lab host these are the
-checkouts the live nodes build from, so switching a branch there for the
-simulation also changes what the next live build produces.
+Each node service also carries a `build:` stanza, but
+`docker compose -f compose.simulation.yaml build <service>` fails when the module
+checkouts sit outside this repository: buildx refuses a context above the project
+directory and asks for `--allow=fs.read=..`, which `docker compose build` does not
+accept. The plain `docker build` commands above are the reliable route.
 
 **Never tag a simulation build `:latest`.** The live
 `docker/grimm_nodes.compose.yaml` names `ghcr.io/ad-sdl/ot2_module` and
@@ -241,7 +236,13 @@ build tagged that way on the lab host would replace the image the real OT-2s and
 PF400 run the next time their containers are recreated. The simulation compose
 file fixes the image name at `:sim-local`, so `--build` cannot do that.
 
+<<<<<<< Updated upstream
 The managers are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
+=======
+To run a different image, set `OT2_SIM_IMAGE`, `PF400_SIM_IMAGE` or
+`HIDEX_SIM_IMAGE`. The managers
+are pinned to MADSci v0.8.1 (`ghcr.io/ad-sdl/madsci:v0.8.1` and
+>>>>>>> Stashed changes
 `ghcr.io/ad-sdl/madsci_dashboard:v0.8.1`), because the registry's `:latest`
 follows MADSci main and changes on every publish.
 
