@@ -36,16 +36,21 @@ x-sim-service: &sim-service
   working_dir: /home/madsci/rapid446_sdl
   restart: unless-stopped
 
-# Node images are built from the module checkouts beside this repo, the same folders the
-# live grimm_nodes.compose.yaml builds from. Another layout sets OT2_MODULE_PATH and
-# PF400_MODULE_PATH in docker/.env (README "Simulated nodes are built from your module
-# checkouts"). Paths are relative to this folder.
+# Node images are built from the module checkouts beside this repo. For ot2 and pf400 these
+# are the same folders the live grimm_nodes.compose.yaml builds from. The real Hidex runs on
+# a Windows host, so hidex_module is needed only here. Another layout sets OT2_MODULE_PATH,
+# PF400_MODULE_PATH and HIDEX_MODULE_PATH in docker/.env (README "Simulated nodes are built
+# from your module checkouts"). Paths are relative to this folder.
 x-ot2-sim-build: &ot2-sim-build
   context: ${OT2_MODULE_PATH:-../../ot2_module}
   dockerfile: Dockerfile
 
 x-pf400-sim-build: &pf400-sim-build
   context: ${PF400_MODULE_PATH:-../../pf400_module}
+  dockerfile: Dockerfile
+
+x-hidex-sim-build: &hidex-sim-build
+  context: ${HIDEX_MODULE_PATH:-../../hidex_module}
   dockerfile: Dockerfile
 
 services:
@@ -145,18 +150,22 @@ services:
       - sim_experiment_manager
 
   # ---------------- nodes ----------------
-  # pf400_module and ot2_module have a simulation mode, so pf400_piper and the three
-  # liquid handlers run here. The rest are listed in settings.simulation.yaml and the
-  # workcell manager will report them unreachable until they are added.
+  # pf400_module, ot2_module and hidex_module have a simulation mode, so pf400_piper,
+  # the three liquid handlers and hidex_geraldine run here. The rest are listed in
+  # settings.simulation.yaml and the workcell manager will report them unreachable
+  # until they are added.
   #
   # IMAGES. The node images are local builds tagged sim-local, never latest. The
-  # publish workflows of both modules are disabled, so the registry images are old
-  # builds of main with no simulation mode. The live compose uses these image names
-  # with no tag, which means latest, so a simulation build tagged latest on the lab
-  # host would replace the live image the next time a real node is recreated. Each node
-  # below builds its image from its module checkout and tags it sim-local. The image name
-  # is fixed, not a variable, so a build can never take a live name:
+  # publish workflows of ot2_module and pf400_module are disabled, so their registry
+  # images are old builds of main with no simulation mode, and hidex_module publishes
+  # no image. The live compose uses the ot2 and pf400 image names with no tag, which
+  # means latest, so a simulation build tagged latest on the lab host would replace the
+  # live image the next time a real node is recreated. Each node below builds its image
+  # from its module checkout and tags it sim-local. The image name is fixed, not a
+  # variable, so a build can never take a live name:
   #   docker compose -f compose.simulation.yaml up -d --build
+  # Which branch each checkout needs is in the README. A build that stops asking for
+  # --allow=fs.read=.. means one of the module folders is missing.
   #
   # To add one: it needs a Dockerfile, and it needs either its own simulation flag or an
   # accepted startup failure. A node without a device still publishes its resource
@@ -254,6 +263,33 @@ services:
       - USER_ID=${USER_ID:-1000}
       - GROUP_ID=${GROUP_ID:-1000}
       - MADSCI_SETTINGS_DIR=/home/madsci/nodes_sim/otflex_sandy
+      - RESOURCE_SERVER_URL=http://localhost:9004/
+      - LOCATION_SERVER_URL=http://localhost:9006/
+      - EVENT_SERVER_URL=http://localhost:9001/
+      - NODE_SIMULATION=True
+    volumes:
+      - ../nodes_sim:/home/madsci/nodes_sim:Z
+      - ../.madsci_sim:/home/madsci/.madsci:Z
+    depends_on:
+      - sim_resource_manager
+      - sim_location_manager
+    restart: unless-stopped
+
+  # The real hidex_geraldine is on suestorm, a Windows host: the node reaches the
+  # instrument through a .NET assembly over a named pipe, so there is no version of
+  # this node that drives hardware from a Linux container. Simulation mode never
+  # loads that assembly, which is the only reason this service can exist. The
+  # hidex_module image therefore installs without the [hardware] extra and cannot be
+  # repurposed for the live node, unlike the pf400 and ot2 images above.
+  sim_hidex_geraldine:
+    container_name: rapid446sim_hidex_geraldine
+    image: ghcr.io/ad-sdl/hidex_module:sim-local
+    build: *hidex-sim-build
+    network_mode: host
+    environment:
+      - USER_ID=${USER_ID:-1000}
+      - GROUP_ID=${GROUP_ID:-1000}
+      - MADSCI_SETTINGS_DIR=/home/madsci/nodes_sim/hidex_geraldine
       - RESOURCE_SERVER_URL=http://localhost:9004/
       - LOCATION_SERVER_URL=http://localhost:9006/
       - EVENT_SERVER_URL=http://localhost:9001/

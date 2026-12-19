@@ -281,6 +281,37 @@ training:
       location_type: stack
       safe_approach_height: 0
 
+  # Exchange deck. The two locations are lab-managed (see locations: below), but their
+  # PF400 poses belong here: the location manager applies training to an existing
+  # location on every pass, while it reads a locations: entry only when it first
+  # creates the location.
+  - location_name: exchange_wide
+    node_name: pf400_piper
+    representation_template_name: pf400_deck_location_template
+    overrides:
+      location: [793,17.002,58.032,-84.642,115.316,887.4]
+      approach: [
+        [965.851,0.082,175.244,-176.552,70.498,498.99],
+        [965.639,32.99,127.591,-101.544,115.258,874.76],
+        [965.639,24.013,76.586,-96.739,90.052,873.216],
+        [965.639,17.002,58.032,-84.644,129.93,887.404]]
+      plate_rotation: "wide"
+      approach_height_offset: 150
+      gripper_height_offset: 0
+
+  - location_name: exchange_narrow
+    node_name: pf400_piper
+    representation_template_name: pf400_deck_location_template
+    overrides:
+      location: [793,67.883,276.055,-263.387,73.282,983.702]
+      approach: [
+        [965.851,0.082,175.244,-176.552,70.498,498.99],
+        [965.163,0.667,179.249,-185.034,73.306,784.035],
+        [965.164,83.116,182.761,-194.301,73.306,981.983],
+        [965.164,85.52,257.146,-262.058,73.306,981.983]]
+      plate_rotation: "narrow"
+      approach_height_offset: 150
+
 
 # Lab-managed locations (not owned by any node)
 locations:
